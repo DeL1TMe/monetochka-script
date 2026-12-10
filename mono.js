@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_BUILD = 'v3.16-any-frame';
+  const SCRIPT_BUILD = 'v3.17-native-bridge';
 
   if (window.__monoInjected) return;
   window.__monoInjected = true;
@@ -59,7 +59,6 @@
     }
   }
 
-  // ---------- Автопрокачка деревни ----------
   let villageBusy = false;
 
   function pickBuilding(user) {
@@ -98,14 +97,12 @@
 
   setInterval(villageTick, 2000);
 
-  // ---------- Скрытие лимита энергии ----------
   function refreshSpinLabel() {
     if (lastSlot && lastSlot.applySpinValue && lastSlot._spinValue !== undefined) {
       lastSlot.applySpinValue(lastSlot._spinValue);
     }
   }
 
-  // ---------- Пропуск рекламы ----------
   let lastCloseAt = 0;
   let lastContinueAt = 0;
   const videoFirstSeenAt = new WeakMap();
@@ -332,7 +329,6 @@
 
   setInterval(skipAdsTick, 250);
 
-  // ---------- UI ----------
   let multSelect = null;
   let villageBtn = null;
   let hideSpinLimitBtn = null;
@@ -451,7 +447,6 @@
   }
   setInterval(buildPanel, 1000);
 
-  // ---------- Патч SlotScreen ----------
   function patch() {
     if (!isGameHost) return true;
     let Slot;
