@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Монеточка: твикер
 // @namespace    https://github.com/DeL1TMe/monetochka-script
-// @version      1.8
+// @version      1.9
 // @description  Меню твиков для игры монеточка.
 // @match        https://*.candygrill.com/unity-assets/webgl-vk-app/*
 // @updateURL    https://raw.githubusercontent.com/DeL1TMe/monetochka-script/refs/heads/main/monetochka.user.js
@@ -11,13 +11,15 @@
 // ==/UserScript==
 
 /* global GM_addElement */
+
 (function () {
   'use strict';
 
-  function page() {
+  function page(VERSION) {
     const WIDGET_ID = 'mono-tweaks';
     const MAX_MULT = 25;
     const TARGET_AD_RATE = 16;
+    const IS_GAME = location.hostname.endsWith('candygrill.com');
     // Палец вместо мыши: элементы крупнее (22px не попасть на телефоне).
     const TOUCH = matchMedia('(pointer: coarse)').matches;
     const H = TOUCH ? 36 : 22;
@@ -58,6 +60,7 @@
     let applying = false;
 
     function applyNow() {
+      if (!IS_GAME) return;
       const p = getPref();
       if (p > 0 && lastSlot && setMult && !applying) {
         applying = true;
@@ -82,7 +85,7 @@
     }
 
     async function villageTick() {
-      if (villageBusy || !isOn(K.autoVillage)) return;
+      if (!IS_GAME || villageBusy || !isOn(K.autoVillage)) return;
       // До экрана слота баланс в клиенте может быть ещё не с сервера.
       if (!slotReadyAt || Date.now() - slotReadyAt < 5000) return;
       let user;
@@ -108,11 +111,13 @@
       }
     }
 
-    setInterval(villageTick, 2000);
+    if (IS_GAME) {
+      setInterval(villageTick, 2000);
+    }
 
     // ---------- Скрытие лимита энергии ----------
     function refreshSpinLabel() {
-      if (lastSlot && lastSlot.applySpinValue && lastSlot._spinValue !== undefined) {
+      if (IS_GAME && lastSlot && lastSlot.applySpinValue && lastSlot._spinValue !== undefined) {
         lastSlot.applySpinValue(lastSlot._spinValue);
       }
     }
@@ -129,8 +134,25 @@
       return !digits || Number(digits) === 0;
     }
 
+    function speedUpVideos(root) {
+      for (const video of root.querySelectorAll('video')) {
+        video.muted = true;
+        try {
+          if (!video.paused && video.playbackRate !== TARGET_AD_RATE) {
+            video.playbackRate = TARGET_AD_RATE;
+          }
+        } catch (e) {}
+      }
+    }
+
     function skipAdsTick() {
       if (!isOn(K.skipAds)) return;
+
+      if (!IS_GAME) {
+        speedUpVideos(document);
+        return;
+      }
+
       const banner = document.getElementById('html-banner-view');
       if (!banner) return;
       const st = getComputedStyle(banner);
@@ -201,9 +223,9 @@
         multSelect.add(new Option('x' + pref, String(pref)));
       }
       multSelect.value = String(pref);
-      setToggleStyle(villageBtn, isOn(K.autoVillage));
-      setToggleStyle(hideSpinLimitBtn, isOn(K.hideSpinLimit));
-      setToggleStyle(skipAdsBtn, isOn(K.skipAds));
+      if (villageBtn) setToggleStyle(villageBtn, isOn(K.autoVillage));
+      if (hideSpinLimitBtn) setToggleStyle(hideSpinLimitBtn, isOn(K.hideSpinLimit));
+      if (skipAdsBtn) setToggleStyle(skipAdsBtn, isOn(K.skipAds));
     }
 
     function row(labelText, control) {
@@ -278,25 +300,34 @@
       title.textContent = 'Твики';
       title.style.cssText = 'font-weight:700';
 
-      multSelect = document.createElement('select');
-      multSelect.style.cssText = `height:${H}px;border-radius:4px;font:600 ${FS}px system-ui,sans-serif`;
-      for (let i = 1; i <= MAX_MULT; i++) multSelect.add(new Option('x' + i, String(i)));
-      multSelect.addEventListener('change', () => {
-        setPref(multSelect.value);
-        applyNow();
-      });
-
-      villageBtn = makeToggleBtn(K.autoVillage, villageTick);
-      hideSpinLimitBtn = makeToggleBtn(K.hideSpinLimit, refreshSpinLabel);
       skipAdsBtn = makeToggleBtn(K.skipAds, skipAdsTick);
+      menu.append(title, row('Пропуск рекламы', skipAdsBtn));
 
-      menu.append(
-        title,
-        row('Множитель ставки', multSelect),
-        row('Автопрокачка деревни', villageBtn),
-        row('Скрытие лимита энергии', hideSpinLimitBtn),
-        row('Пропуск рекламы', skipAdsBtn)
-      );
+      if (IS_GAME) {
+        multSelect = document.createElement('select');
+        multSelect.style.cssText = `height:${H}px;border-radius:4px;font:600 ${FS}px system-ui,sans-serif`;
+        for (let i = 1; i <= MAX_MULT; i++) multSelect.add(new Option('x' + i, String(i)));
+        multSelect.addEventListener('change', () => {
+          setPref(multSelect.value);
+          applyNow();
+        });
+
+        villageBtn = makeToggleBtn(K.autoVillage, villageTick);
+        hideSpinLimitBtn = makeToggleBtn(K.hideSpinLimit, refreshSpinLabel);
+
+        menu.splice(
+          1,
+          0,
+          row('Множитель ставки', multSelect),
+          row('Автопрокачка деревни', villageBtn),
+          row('Скрытие лимита энергии', hideSpinLimitBtn)
+        );
+      }
+
+      const ver = document.createElement('div');
+      ver.textContent = 'v' + VERSION;
+      ver.style.cssText = `align-self:flex-end;opacity:.5;font-size:${FS - 2}px`;
+      menu.append(ver);
 
       gear.addEventListener('click', () => {
         const open = menu.style.display === 'none';
@@ -394,12 +425,16 @@
       return true;
     }
 
-    const timer = setInterval(() => {
-      if (patch()) clearInterval(timer);
-    }, 500);
+    if (IS_GAME) {
+      const timer = setInterval(() => {
+        if (patch()) clearInterval(timer);
+      }, 500);
+    }
   }
 
-  const code = '(' + page + ')();';
+  // Версия берётся из шапки (@version), чтобы не менять её в двух местах.
+  const version = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '?';
+  const code = '(' + page + ')(' + JSON.stringify(version) + ');';
   if (typeof GM_addElement === 'function') {
     GM_addElement('script', { textContent: code });
   } else {
