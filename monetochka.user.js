@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Монеточка: твикер
 // @namespace    https://github.com/DeL1TMe/monetochka-script
-// @version      1.7
+// @version      1.8
 // @description  Меню твиков для игры монеточка.
 // @match        https://*.candygrill.com/unity-assets/webgl-vk-app/*
 // @updateURL    https://raw.githubusercontent.com/DeL1TMe/monetochka-script/refs/heads/main/monetochka.user.js
@@ -14,11 +14,8 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '1.7';
-
   function page() {
     const WIDGET_ID = 'mono-tweaks';
-    const SCRIPT_VER = __SCRIPT_VERSION__;
     const MAX_MULT = 25;
     const TARGET_AD_RATE = 16;
     // Палец вместо мыши: элементы крупнее (22px не попасть на телефоне).
@@ -124,89 +121,65 @@
     let lastCloseAt = 0;
     let lastContinueAt = 0;
 
-    function isHiddenByStyle(el) {
+    function isTimerDone(el) {
       if (!el) return true;
       const st = getComputedStyle(el);
-      return st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0;
-    }
-
-    function isTimerDone(el) {
-      if (!el || isHiddenByStyle(el)) return true;
+      if (st.display === 'none' || st.visibility === 'hidden') return true;
       const digits = (el.textContent || '').replace(/[^0-9]/g, '');
       return !digits || Number(digits) === 0;
     }
 
-    function fireClick(el) {
-      if (!el) return;
-      for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click']) {
-        try {
-          el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
-        } catch (e) {}
-      }
-      if (typeof el.click === 'function') {
-        try { el.click(); } catch (e) {}
-      }
-    }
-
     function skipAdsTick() {
       if (!isOn(K.skipAds)) return;
-
       const banner = document.getElementById('html-banner-view');
-      const scope = (banner && !isHiddenByStyle(banner)) ? banner : document;
+      if (!banner) return;
+      const st = getComputedStyle(banner);
+      if (st.display === 'none' || st.visibility === 'hidden') return;
 
       const askWnd = document.getElementById('cpWnd');
-      if (askWnd && !isHiddenByStyle(askWnd)) {
+      if (askWnd && getComputedStyle(askWnd).display !== 'none') {
         const now = Date.now();
         const btns = [...askWnd.querySelectorAll('button, [role="button"]')];
         const contBtn = btns.find(b => /продолж|resume|continue/i.test(b.textContent || '')) || btns[0];
         if (contBtn && now - lastContinueAt > 800) {
           lastContinueAt = now;
-          fireClick(contBtn);
+          contBtn.click();
         }
         return;
       }
 
-      const videos = [...new Set([...scope.querySelectorAll('video'), ...document.querySelectorAll('video')])];
-      let hasPlayingVideo = false;
-
-      for (const video of videos) {
-        if (isHiddenByStyle(video)) continue;
+      const video = banner.querySelector('video');
+      if (video) {
         video.muted = true;
-        video.volume = 0;
         try {
-          if (video.playbackRate !== TARGET_AD_RATE) {
+          if (!video.paused && video.playbackRate !== TARGET_AD_RATE) {
             video.playbackRate = TARGET_AD_RATE;
           }
         } catch (e) {}
-
-        const videoDone =
-          video.ended ||
-          (Number.isFinite(video.duration) && video.duration > 0 && video.currentTime >= video.duration - 0.15);
-        if (!videoDone && !video.paused) {
-          hasPlayingVideo = true;
-        }
       }
 
-      if (hasPlayingVideo) return;
+      const videoDone =
+        !video ||
+        video.ended ||
+        (Number.isFinite(video.duration) && video.duration > 0 && video.currentTime >= video.duration - 0.15);
+      if (!videoDone) return;
 
-      const timerEl =
-        document.getElementById('cpCloseTimer') ||
-        (banner && !isHiddenByStyle(banner) && banner.querySelector('[id*="timer" i], [class*="timer" i]'));
+      const timerEl = document.getElementById('cpCloseTimer');
       if (!isTimerDone(timerEl)) return;
 
-      const closeBtn =
-        document.getElementById('cpClose') ||
-        (banner && !isHiddenByStyle(banner) && banner.querySelector('#cpClose'));
-      if (!closeBtn || closeBtn.disabled || isHiddenByStyle(closeBtn)) return;
+      const closeBtn = document.getElementById('cpClose');
+      if (!closeBtn || closeBtn.disabled) return;
+      const btnSt = getComputedStyle(closeBtn);
+      if (btnSt.display === 'none' || btnSt.visibility === 'hidden') return;
 
       const now = Date.now();
       if (now - lastCloseAt > 800) {
         lastCloseAt = now;
-        fireClick(closeBtn);
+        closeBtn.click();
       }
     }
 
-    setInterval(skipAdsTick, 250);
+    setInterval(skipAdsTick, 200);
 
     // ---------- UI ----------
     let multSelect = null;
@@ -256,8 +229,22 @@
       return btn;
     }
 
+    // В полноэкранном режиме (на телефоне main.js включает его сам) видно только
+    // содержимое fullscreen-элемента — панель должна жить внутри него.
+    function panelHost() {
+      const fs = document.fullscreenElement || document.webkitFullscreenElement;
+      if (fs && fs !== document.documentElement && fs.tagName !== 'CANVAS') return fs;
+      return document.body;
+    }
+
     function buildPanel() {
-      if (!document.body || document.getElementById(WIDGET_ID)) return;
+      const host = panelHost();
+      if (!host) return;
+      const existing = document.getElementById(WIDGET_ID);
+      if (existing) {
+        if (existing.parentNode !== host) host.appendChild(existing);
+        return;
+      }
 
       const box = document.createElement('div');
       box.id = WIDGET_ID;
@@ -303,17 +290,12 @@
       hideSpinLimitBtn = makeToggleBtn(K.hideSpinLimit, refreshSpinLabel);
       skipAdsBtn = makeToggleBtn(K.skipAds, skipAdsTick);
 
-      const verLabel = document.createElement('div');
-      verLabel.textContent = `Версия: v${SCRIPT_VER}`;
-      verLabel.style.cssText = `font-size:${Math.max(11, FS - 2)}px;opacity:.65;margin-top:2px`;
-
       menu.append(
         title,
         row('Множитель ставки', multSelect),
         row('Автопрокачка деревни', villageBtn),
         row('Скрытие лимита энергии', hideSpinLimitBtn),
-        row('Пропуск рекламы', skipAdsBtn),
-        verLabel
+        row('Пропуск рекламы', skipAdsBtn)
       );
 
       gear.addEventListener('click', () => {
@@ -324,7 +306,7 @@
       });
 
       box.append(gear, menu);
-      document.body.appendChild(box);
+      host.appendChild(box);
       render();
     }
 
@@ -335,6 +317,8 @@
     }
     // Игра может пересоздать body — тогда возвращаем панель.
     setInterval(buildPanel, 1000);
+    document.addEventListener('fullscreenchange', buildPanel);
+    document.addEventListener('webkitfullscreenchange', buildPanel);
 
     // ---------- Патч SlotScreen ----------
     function patch() {
@@ -415,7 +399,7 @@
     }, 500);
   }
 
-  const code = '(' + page.toString().replace('__SCRIPT_VERSION__', JSON.stringify(SCRIPT_VERSION)) + ')();';
+  const code = '(' + page + ')();';
   if (typeof GM_addElement === 'function') {
     GM_addElement('script', { textContent: code });
   } else {
