@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Монеточка: твикер
 // @namespace    https://github.com/DeL1TMe/monetochka-script
-// @version      1.2
+// @version      1.3
 // @description  Меню твиков для игры монеточка.
 // @match        https://*.candygrill.com/unity-assets/webgl-vk-app/*
 // @updateURL    https://raw.githubusercontent.com/DeL1TMe/monetochka-script/refs/heads/main/monetochka.user.js
@@ -14,10 +14,14 @@
 (function () {
   'use strict';
 
+  const SCRIPT_VERSION = '1.3';
+
   function page() {
     const WIDGET_ID = 'mono-tweaks';
+    const SCRIPT_VER = __SCRIPT_VERSION__;
     const MAX_MULT = 25;
     const TARGET_AD_RATE = 16;
+    // Палец вместо мыши: элементы крупнее (22px не попасть на телефоне).
     const TOUCH = matchMedia('(pointer: coarse)').matches;
     const H = TOUCH ? 36 : 22;
     const FS = TOUCH ? 15 : 12;
@@ -82,6 +86,7 @@
 
     async function villageTick() {
       if (villageBusy || !isOn(K.autoVillage)) return;
+      // До экрана слота баланс в клиенте может быть ещё не с сервера.
       if (!slotReadyAt || Date.now() - slotReadyAt < 5000) return;
       let user;
       try {
@@ -152,7 +157,7 @@
       for (const v of pool) {
         if (seen.has(v)) continue;
         seen.add(v);
-        if (isVisible(v) && (Number.isFinite(v.duration) && v.duration > 0 || !v.paused)) {
+        if (isVisible(v) && ((Number.isFinite(v.duration) && v.duration > 0) || !v.paused)) {
           return v;
         }
       }
@@ -241,6 +246,7 @@
     function render() {
       if (!multSelect) return;
       const pref = getPref() || 1;
+      // Игра могла выставить множитель вне 1–25.
       if (![...multSelect.options].some(o => Number(o.value) === pref)) {
         multSelect.add(new Option('x' + pref, String(pref)));
       }
@@ -273,6 +279,8 @@
       return btn;
     }
 
+    // В полноэкранном режиме (на телефоне main.js включает его сам) видно только
+    // содержимое fullscreen-элемента — панель должна жить внутри него.
     function panelHost() {
       const fs = document.fullscreenElement || document.webkitFullscreenElement;
       if (fs && fs !== document.documentElement && fs.tagName !== 'CANVAS') return fs;
@@ -295,6 +303,7 @@
         'left:calc(4px + env(safe-area-inset-left,0px));bottom:calc(4px + env(safe-area-inset-bottom,0px));' +
         'display:flex;flex-direction:column-reverse;align-items:flex-start;gap:4px;' +
         `font:${FS}px/1.2 system-ui,sans-serif;color:#fff;-webkit-user-select:none;user-select:none`;
+      // Не даём касаниям по панели долетать до игры.
       for (const ev of ['touchstart', 'touchend', 'pointerdown', 'pointerup', 'mousedown', 'mouseup']) {
         box.addEventListener(ev, (e) => e.stopPropagation());
       }
@@ -331,12 +340,17 @@
       hideSpinLimitBtn = makeToggleBtn(K.hideSpinLimit, refreshSpinLabel);
       skipAdsBtn = makeToggleBtn(K.skipAds, skipAdsTick);
 
+      const verLabel = document.createElement('div');
+      verLabel.textContent = `Версия: v${SCRIPT_VER}`;
+      verLabel.style.cssText = `font-size:${Math.max(11, FS - 2)}px;opacity:.65;margin-top:2px`;
+
       menu.append(
         title,
         row('Множитель ставки', multSelect),
         row('Автопрокачка деревни', villageBtn),
         row('Скрытие лимита энергии', hideSpinLimitBtn),
-        row('Пропуск рекламы', skipAdsBtn)
+        row('Пропуск рекламы', skipAdsBtn),
+        verLabel
       );
 
       gear.addEventListener('click', () => {
@@ -356,6 +370,7 @@
     } else {
       buildPanel();
     }
+    // Игра может пересоздать body — тогда возвращаем панель.
     setInterval(buildPanel, 1000);
     document.addEventListener('fullscreenchange', buildPanel);
     document.addEventListener('webkitfullscreenchange', buildPanel);
@@ -417,6 +432,7 @@
       };
 
       if (applySpin) {
+        // Игра пишет в spinLabel «N/лимит» (или «лимит/лимит +M»); заменяем на одно число.
         P.applySpinValue = function (v) {
           lastSlot = this;
           const res = applySpin.apply(this, arguments);
@@ -438,10 +454,11 @@
     }, 500);
   }
 
-  const code = '(' + page + ')();';
+  const code = '(' + page.toString().replace('__SCRIPT_VERSION__', JSON.stringify(SCRIPT_VERSION)) + ')();';
   if (typeof GM_addElement === 'function') {
     GM_addElement('script', { textContent: code });
   } else {
+    // Менеджер без GM_addElement: обычная вставка (может упереться в CSP страницы).
     const s = document.createElement('script');
     s.textContent = code;
     (document.head || document.documentElement).appendChild(s);
