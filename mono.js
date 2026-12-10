@@ -1,20 +1,13 @@
 (function () {
   'use strict';
 
-  const SCRIPT_BUILD = 'v3.14';
+  const SCRIPT_BUILD = 'v3.16-any-frame';
 
   if (window.__monoInjected) return;
   window.__monoInjected = true;
 
   const host = (location.hostname || '').toLowerCase();
   const isGameHost = host.endsWith('candygrill.com');
-  const isVkHost =
-    host === 'vk.com' ||
-    host.endsWith('.vk.com') ||
-    host === 'vk.ru' ||
-    host.endsWith('.vk.ru') ||
-    host === 'vk.me' ||
-    host.endsWith('.vk.me');
 
   const WIDGET_ID = 'mono-tweaks';
   const MAX_MULT = 25;
@@ -112,7 +105,7 @@
     }
   }
 
-  // ---------- Пропуск рекламы и видеобаннеров ----------
+  // ---------- Пропуск рекламы ----------
   let lastCloseAt = 0;
   let lastContinueAt = 0;
   const videoFirstSeenAt = new WeakMap();
@@ -199,7 +192,6 @@
       } catch (e) {}
     }
 
-    // Если видео уже прошло хотя бы 2.5 сек и имеет длительность, плавно подтягиваем к концу
     const seenAge = now - videoFirstSeenAt.get(video);
     if (seenAge > 2500 && Number.isFinite(video.duration) && video.duration > 2) {
       const targetTime = Math.max(0, video.duration - 0.25);
@@ -226,9 +218,9 @@
       if (!isVisibleEl(el)) continue;
 
       const r = el.getBoundingClientRect();
-      if (r.top < 40 || r.top > window.innerHeight * 0.55) continue;
-      if (r.width < 14 || r.width > 80 || r.height < 14 || r.height > 80) continue;
-      if (r.left < window.innerWidth * 0.65) continue;
+      if (r.top < 35 || r.top > window.innerHeight * 0.6) continue;
+      if (r.width < 14 || r.width > 90 || r.height < 14 || r.height > 90) continue;
+      if (r.left < window.innerWidth * 0.6) continue;
 
       const txt = (el.textContent || '').trim();
       const cls = String(el.className || '');
@@ -274,7 +266,7 @@
     const hasAdLabel = [...document.querySelectorAll('span, div, button, a')].some(node => {
       if (!isVisibleEl(node)) return false;
       const txt = (node.textContent || '').trim();
-      return /реклама/i.test(txt) || /^ad$/i.test(txt);
+      return /реклама/i.test(txt) || /^ad$/i.test(txt) || /erid/i.test(txt);
     });
 
     if (hasAdLabel) {
@@ -282,7 +274,7 @@
         if (!el || el.disabled || el.closest('#' + WIDGET_ID)) return false;
         if (!isVisibleEl(el)) return false;
         const r = el.getBoundingClientRect();
-        if (r.top < 40 || r.top > window.innerHeight * 0.25 || r.width > 80 || r.height > 80 || r.width < 12 || r.height < 12) {
+        if (r.top < 35 || r.top > window.innerHeight * 0.28 || r.width > 90 || r.height > 90 || r.width < 12 || r.height < 12) {
           return false;
         }
         const txt = (el.textContent || '').trim();
@@ -302,9 +294,6 @@
 
   function skipAdsTick() {
     if (!isOn(K.skipAds)) return;
-    if (!isGameHost && !isVkHost && !document.querySelector('video') && !document.getElementById('html-banner-view')) {
-      return;
-    }
 
     const banner = document.getElementById('html-banner-view');
 
