@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Монеточка: твикер
 // @namespace    https://github.com/DeL1TMe/monetochka-script
-// @version      1.9
+// @version      2.0
 // @description  Меню твиков для игры монеточка.
 // @match        https://*.candygrill.com/unity-assets/webgl-vk-app/*
 // @updateURL    https://raw.githubusercontent.com/DeL1TMe/monetochka-script/refs/heads/main/monetochka.user.js
@@ -60,7 +60,6 @@
     let applying = false;
 
     function applyNow() {
-      if (!IS_GAME) return;
       const p = getPref();
       if (p > 0 && lastSlot && setMult && !applying) {
         applying = true;
@@ -134,22 +133,18 @@
       return !digits || Number(digits) === 0;
     }
 
-    function speedUpVideos(root) {
-      for (const video of root.querySelectorAll('video')) {
-        video.muted = true;
-        try {
-          if (!video.paused && video.playbackRate !== TARGET_AD_RATE) {
-            video.playbackRate = TARGET_AD_RATE;
-          }
-        } catch (e) {}
-      }
-    }
-
     function skipAdsTick() {
       if (!isOn(K.skipAds)) return;
 
       if (!IS_GAME) {
-        speedUpVideos(document);
+        for (const video of document.querySelectorAll('video')) {
+          video.muted = true;
+          try {
+            if (!video.paused && video.playbackRate !== TARGET_AD_RATE) {
+              video.playbackRate = TARGET_AD_RATE;
+            }
+          } catch (e) {}
+        }
         return;
       }
 
@@ -223,9 +218,9 @@
         multSelect.add(new Option('x' + pref, String(pref)));
       }
       multSelect.value = String(pref);
-      if (villageBtn) setToggleStyle(villageBtn, isOn(K.autoVillage));
-      if (hideSpinLimitBtn) setToggleStyle(hideSpinLimitBtn, isOn(K.hideSpinLimit));
-      if (skipAdsBtn) setToggleStyle(skipAdsBtn, isOn(K.skipAds));
+      setToggleStyle(villageBtn, isOn(K.autoVillage));
+      setToggleStyle(hideSpinLimitBtn, isOn(K.hideSpinLimit));
+      setToggleStyle(skipAdsBtn, isOn(K.skipAds));
     }
 
     function row(labelText, control) {
@@ -260,6 +255,7 @@
     }
 
     function buildPanel() {
+      if (!IS_GAME) return;
       const host = panelHost();
       if (!host) return;
       const existing = document.getElementById(WIDGET_ID);
@@ -300,29 +296,25 @@
       title.textContent = 'Твики';
       title.style.cssText = 'font-weight:700';
 
+      multSelect = document.createElement('select');
+      multSelect.style.cssText = `height:${H}px;border-radius:4px;font:600 ${FS}px system-ui,sans-serif`;
+      for (let i = 1; i <= MAX_MULT; i++) multSelect.add(new Option('x' + i, String(i)));
+      multSelect.addEventListener('change', () => {
+        setPref(multSelect.value);
+        applyNow();
+      });
+
+      villageBtn = makeToggleBtn(K.autoVillage, villageTick);
+      hideSpinLimitBtn = makeToggleBtn(K.hideSpinLimit, refreshSpinLabel);
       skipAdsBtn = makeToggleBtn(K.skipAds, skipAdsTick);
-      menu.append(title, row('Пропуск рекламы', skipAdsBtn));
 
-      if (IS_GAME) {
-        multSelect = document.createElement('select');
-        multSelect.style.cssText = `height:${H}px;border-radius:4px;font:600 ${FS}px system-ui,sans-serif`;
-        for (let i = 1; i <= MAX_MULT; i++) multSelect.add(new Option('x' + i, String(i)));
-        multSelect.addEventListener('change', () => {
-          setPref(multSelect.value);
-          applyNow();
-        });
-
-        villageBtn = makeToggleBtn(K.autoVillage, villageTick);
-        hideSpinLimitBtn = makeToggleBtn(K.hideSpinLimit, refreshSpinLabel);
-
-        menu.splice(
-          1,
-          0,
-          row('Множитель ставки', multSelect),
-          row('Автопрокачка деревни', villageBtn),
-          row('Скрытие лимита энергии', hideSpinLimitBtn)
-        );
-      }
+      menu.append(
+        title,
+        row('Множитель ставки', multSelect),
+        row('Автопрокачка деревни', villageBtn),
+        row('Скрытие лимита энергии', hideSpinLimitBtn),
+        row('Пропуск рекламы', skipAdsBtn)
+      );
 
       const ver = document.createElement('div');
       ver.textContent = 'v' + VERSION;
@@ -341,15 +333,17 @@
       render();
     }
 
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', buildPanel, { once: true });
-    } else {
-      buildPanel();
+    if (IS_GAME) {
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', buildPanel, { once: true });
+      } else {
+        buildPanel();
+      }
+      // Игра может пересоздать body — тогда возвращаем панель.
+      setInterval(buildPanel, 1000);
+      document.addEventListener('fullscreenchange', buildPanel);
+      document.addEventListener('webkitfullscreenchange', buildPanel);
     }
-    // Игра может пересоздать body — тогда возвращаем панель.
-    setInterval(buildPanel, 1000);
-    document.addEventListener('fullscreenchange', buildPanel);
-    document.addEventListener('webkitfullscreenchange', buildPanel);
 
     // ---------- Патч SlotScreen ----------
     function patch() {
