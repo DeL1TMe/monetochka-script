@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Монеточка: твикер
 // @namespace    https://github.com/DeL1TMe/monetochka-script
-// @version      1.4
+// @version      1.5
 // @description  Меню твиков для игры монеточка.
 // @match        https://*.candygrill.com/unity-assets/webgl-vk-app/*
 // @updateURL    https://raw.githubusercontent.com/DeL1TMe/monetochka-script/refs/heads/main/monetochka.user.js
@@ -14,7 +14,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '1.4';
+  const SCRIPT_VERSION = '1.5';
 
   function page() {
     const WIDGET_ID = 'mono-tweaks';
@@ -126,8 +126,7 @@
 
     function isVisible(el) {
       if (!el) return false;
-      const win = (el.ownerDocument && el.ownerDocument.defaultView) || window;
-      const st = win.getComputedStyle(el);
+      const st = getComputedStyle(el);
       if (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0) return false;
       const r = el.getBoundingClientRect();
       return r.width > 0 && r.height > 0;
@@ -142,10 +141,9 @@
 
     function fireClick(el) {
       if (!el) return;
-      const win = (el.ownerDocument && el.ownerDocument.defaultView) || window;
       for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click']) {
         try {
-          el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: win }));
+          el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
         } catch (e) {}
       }
       if (typeof el.click === 'function') {
@@ -153,64 +151,10 @@
       }
     }
 
-    function collectDocs(rootDoc, out = [], depth = 0) {
-      if (!rootDoc || out.includes(rootDoc) || depth > 3) return out;
-      out.push(rootDoc);
-      const frames = [...rootDoc.querySelectorAll('iframe')];
-      for (const f of frames) {
-        try {
-          if (f.contentDocument) collectDocs(f.contentDocument, out, depth + 1);
-        } catch (e) {}
-      }
-      return out;
-    }
-
-    function findActiveVideos(banner) {
-      const docs = collectDocs(document);
-      const list = [];
-      const seen = new Set();
-
-      const pushFrom = (container) => {
-        if (!container) return;
-        for (const v of container.querySelectorAll('video')) {
-          if (seen.has(v)) continue;
-          seen.add(v);
-          if (isVisible(v)) list.push(v);
-        }
-      };
-
-      if (banner && isVisible(banner)) pushFrom(banner);
-      for (const d of docs) pushFrom(d);
-      return list;
-    }
-
-    function findCloseButton(banner) {
-      const docs = collectDocs(document);
-      const scopes = [];
-      if (banner && isVisible(banner)) scopes.push(banner);
-      for (const d of docs) scopes.push(d);
-
-      for (const scope of scopes) {
-        const byId = scope.getElementById ? scope.getElementById('cpClose') : null;
-        const candidates = [
-          byId,
-          scope.querySelector && scope.querySelector('#cpClose'),
-          scope.querySelector && scope.querySelector('[aria-label*="закрыт" i], [aria-label*="close" i]'),
-        ];
-        for (const el of candidates) {
-          if (!el || el.disabled) continue;
-          if (el.id === WIDGET_ID || (el.closest && el.closest('#' + WIDGET_ID))) continue;
-          if (isVisible(el)) return el;
-        }
-      }
-      return null;
-    }
-
     function skipAdsTick() {
       if (!isOn(K.skipAds)) return;
-
       const banner = document.getElementById('html-banner-view');
-      const bannerVisible = banner && isVisible(banner);
+      if (!banner || !isVisible(banner)) return;
 
       const askWnd = document.getElementById('cpWnd');
       if (askWnd && isVisible(askWnd)) {
@@ -224,35 +168,33 @@
         return;
       }
 
-      const videos = findActiveVideos(bannerVisible ? banner : null);
-      let anyVideoNotDone = false;
-
+      const videos = [...banner.querySelectorAll('video')].filter(isVisible);
       for (const video of videos) {
         video.muted = true;
         video.volume = 0;
         try {
-          if (video.playbackRate !== TARGET_AD_RATE) {
+          if (!video.paused && video.playbackRate !== TARGET_AD_RATE) {
             video.playbackRate = TARGET_AD_RATE;
           }
         } catch (e) {}
-
-        const done =
-          video.ended ||
-          (Number.isFinite(video.duration) && video.duration > 0 && video.currentTime >= video.duration - 0.25);
-        if (!done && !video.paused) {
-          anyVideoNotDone = true;
-        }
       }
 
-      if (anyVideoNotDone) return;
+      const activeVideo = videos.find(v => !v.paused && !v.ended);
+      if (activeVideo) {
+        const videoDone =
+          Number.isFinite(activeVideo.duration) &&
+          activeVideo.duration > 0 &&
+          activeVideo.currentTime >= activeVideo.duration - 0.15;
+        if (!videoDone) return;
+      }
 
       const timerEl =
         document.getElementById('cpCloseTimer') ||
-        (bannerVisible && banner.querySelector('[id*="timer" i], [class*="timer" i]'));
+        banner.querySelector('[id*="timer" i], [class*="timer" i]');
       if (!isTimerDone(timerEl)) return;
 
-      const closeBtn = findCloseButton(bannerVisible ? banner : null);
-      if (!closeBtn) return;
+      const closeBtn = document.getElementById('cpClose') || banner.querySelector('#cpClose');
+      if (!closeBtn || closeBtn.disabled || !isVisible(closeBtn)) return;
 
       const now = Date.now();
       if (now - lastCloseAt > 800) {
