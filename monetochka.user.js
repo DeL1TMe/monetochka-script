@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Монеточка: твикер
 // @namespace    https://github.com/DeL1TMe/monetochka-script
-// @version      1.6
+// @version      1.7
 // @description  Меню твиков для игры монеточка.
 // @match        https://*.candygrill.com/unity-assets/webgl-vk-app/*
 // @updateURL    https://raw.githubusercontent.com/DeL1TMe/monetochka-script/refs/heads/main/monetochka.user.js
@@ -14,13 +14,14 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '1.6';
+  const SCRIPT_VERSION = '1.7';
 
   function page() {
     const WIDGET_ID = 'mono-tweaks';
     const SCRIPT_VER = __SCRIPT_VERSION__;
     const MAX_MULT = 25;
     const TARGET_AD_RATE = 16;
+    // Палец вместо мыши: элементы крупнее (22px не попасть на телефоне).
     const TOUCH = matchMedia('(pointer: coarse)').matches;
     const H = TOUCH ? 36 : 22;
     const FS = TOUCH ? 15 : 12;
@@ -85,6 +86,7 @@
 
     async function villageTick() {
       if (villageBusy || !isOn(K.autoVillage)) return;
+      // До экрана слота баланс в клиенте может быть ещё не с сервера.
       if (!slotReadyAt || Date.now() - slotReadyAt < 5000) return;
       let user;
       try {
@@ -122,17 +124,14 @@
     let lastCloseAt = 0;
     let lastContinueAt = 0;
 
-    function isVisible(el) {
-      if (!el) return false;
+    function isHiddenByStyle(el) {
+      if (!el) return true;
       const st = getComputedStyle(el);
-      if (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0) return false;
-      const r = el.getBoundingClientRect();
-      return r.width > 0 && r.height > 0;
+      return st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0;
     }
 
     function isTimerDone(el) {
-      if (!el) return true;
-      if (!isVisible(el)) return true;
+      if (!el || isHiddenByStyle(el)) return true;
       const digits = (el.textContent || '').replace(/[^0-9]/g, '');
       return !digits || Number(digits) === 0;
     }
@@ -151,11 +150,12 @@
 
     function skipAdsTick() {
       if (!isOn(K.skipAds)) return;
+
       const banner = document.getElementById('html-banner-view');
-      if (!banner || !isVisible(banner)) return;
+      const scope = (banner && !isHiddenByStyle(banner)) ? banner : document;
 
       const askWnd = document.getElementById('cpWnd');
-      if (askWnd && isVisible(askWnd)) {
+      if (askWnd && !isHiddenByStyle(askWnd)) {
         const now = Date.now();
         const btns = [...askWnd.querySelectorAll('button, [role="button"]')];
         const contBtn = btns.find(b => /продолж|resume|continue/i.test(b.textContent || '')) || btns[0];
@@ -166,12 +166,15 @@
         return;
       }
 
-      const video = banner.querySelector('video');
-      if (video && isVisible(video)) {
+      const videos = [...new Set([...scope.querySelectorAll('video'), ...document.querySelectorAll('video')])];
+      let hasPlayingVideo = false;
+
+      for (const video of videos) {
+        if (isHiddenByStyle(video)) continue;
         video.muted = true;
         video.volume = 0;
         try {
-          if (!video.paused && video.playbackRate !== TARGET_AD_RATE) {
+          if (video.playbackRate !== TARGET_AD_RATE) {
             video.playbackRate = TARGET_AD_RATE;
           }
         } catch (e) {}
@@ -179,16 +182,22 @@
         const videoDone =
           video.ended ||
           (Number.isFinite(video.duration) && video.duration > 0 && video.currentTime >= video.duration - 0.15);
-        if (!videoDone) return;
+        if (!videoDone && !video.paused) {
+          hasPlayingVideo = true;
+        }
       }
+
+      if (hasPlayingVideo) return;
 
       const timerEl =
         document.getElementById('cpCloseTimer') ||
-        banner.querySelector('[id*="timer" i], [class*="timer" i]');
+        (banner && !isHiddenByStyle(banner) && banner.querySelector('[id*="timer" i], [class*="timer" i]'));
       if (!isTimerDone(timerEl)) return;
 
-      const closeBtn = document.getElementById('cpClose') || banner.querySelector('#cpClose');
-      if (!closeBtn || closeBtn.disabled || !isVisible(closeBtn)) return;
+      const closeBtn =
+        document.getElementById('cpClose') ||
+        (banner && !isHiddenByStyle(banner) && banner.querySelector('#cpClose'));
+      if (!closeBtn || closeBtn.disabled || isHiddenByStyle(closeBtn)) return;
 
       const now = Date.now();
       if (now - lastCloseAt > 800) {
@@ -214,6 +223,7 @@
     function render() {
       if (!multSelect) return;
       const pref = getPref() || 1;
+      // Игра могла выставить множитель вне 1–25.
       if (![...multSelect.options].some(o => Number(o.value) === pref)) {
         multSelect.add(new Option('x' + pref, String(pref)));
       }
@@ -256,6 +266,7 @@
         'left:calc(4px + env(safe-area-inset-left,0px));bottom:calc(4px + env(safe-area-inset-bottom,0px));' +
         'display:flex;flex-direction:column-reverse;align-items:flex-start;gap:4px;' +
         `font:${FS}px/1.2 system-ui,sans-serif;color:#fff;-webkit-user-select:none;user-select:none`;
+      // Не даём касаниям по панели долетать до игры.
       for (const ev of ['touchstart', 'touchend', 'pointerdown', 'pointerup', 'mousedown', 'mouseup']) {
         box.addEventListener(ev, (e) => e.stopPropagation());
       }
@@ -322,6 +333,7 @@
     } else {
       buildPanel();
     }
+    // Игра может пересоздать body — тогда возвращаем панель.
     setInterval(buildPanel, 1000);
 
     // ---------- Патч SlotScreen ----------
@@ -381,6 +393,7 @@
       };
 
       if (applySpin) {
+        // Игра пишет в spinLabel «N/лимит» (или «лимит/лимит +M»); заменяем на одно число.
         P.applySpinValue = function (v) {
           lastSlot = this;
           const res = applySpin.apply(this, arguments);
@@ -406,6 +419,7 @@
   if (typeof GM_addElement === 'function') {
     GM_addElement('script', { textContent: code });
   } else {
+    // Менеджер без GM_addElement: обычная вставка (может упереться в CSP страницы).
     const s = document.createElement('script');
     s.textContent = code;
     (document.head || document.documentElement).appendChild(s);
