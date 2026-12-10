@@ -1,7 +1,16 @@
 (function () {
   'use strict';
 
-  if (!location.hostname.endsWith('candygrill.com')) return;
+  const host = location.hostname || '';
+  const isGameHost = host.endsWith('candygrill.com');
+  const isVkHost =
+    host === 'vk.com' ||
+    host.endsWith('.vk.com') ||
+    host === 'm.vk.ru' ||
+    host.endsWith('.vk.ru') ||
+    host === 'vk.ru';
+
+  if (!isGameHost && !isVkHost) return;
   if (window.__monoInjected) return;
   window.__monoInjected = true;
 
@@ -68,6 +77,7 @@
   }
 
   async function villageTick() {
+    if (!isGameHost) return;
     if (villageBusy || !isOn(K.autoVillage)) return;
     if (!slotReadyAt || Date.now() - slotReadyAt < 5000) return;
     let user;
@@ -104,10 +114,17 @@
   let lastCloseAt = 0;
   let lastContinueAt = 0;
 
+  function isVisibleEl(el) {
+    if (!el) return false;
+    const st = getComputedStyle(el);
+    if (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  }
+
   function isTimerDone(el) {
     if (!el) return true;
-    const st = getComputedStyle(el);
-    if (st.display === 'none' || st.visibility === 'hidden') return true;
+    if (!isVisibleEl(el)) return true;
     const digits = (el.textContent || '').replace(/[^0-9]/g, '');
     return !digits || Number(digits) === 0;
   }
@@ -147,33 +164,68 @@
     }
   }
 
+  function findActiveVideo(banner) {
+    const scope = banner || document;
+    const videos = [...scope.querySelectorAll('video')];
+    return videos.find(v => {
+      if (!isVisibleEl(v)) return false;
+      return v.currentTime > 0 || !v.paused || v.readyState > 0;
+    }) || videos.find(isVisibleEl) || null;
+  }
+
   function findCloseButton(banner) {
+    const scope = banner || document;
     const candidates = [
       document.getElementById('cpClose'),
-      banner.querySelector('#cpClose'),
-      banner.querySelector('[id*="close" i], [class*="close" i], [aria-label*="close" i]'),
+      scope.querySelector('#cpClose'),
+      scope.querySelector('[aria-label*="закрыт" i], [aria-label*="close" i], [data-testid*="close" i]'),
+      scope.querySelector('[class*="close" i], [id*="close" i]'),
     ];
 
     for (const el of candidates) {
       if (!el || el.disabled) continue;
-      const st = getComputedStyle(el);
-      const r = el.getBoundingClientRect();
-      if (st.display !== 'none' && st.visibility !== 'hidden' && r.width > 0 && r.height > 0) {
-        return el;
-      }
+      if (el.id === WIDGET_ID || el.closest('#' + WIDGET_ID)) continue;
+      if (isVisibleEl(el)) return el;
     }
+
+    // Запасной поиск по крестику в верхней части экрана при наличии пометки «Реклама»
+    const hasAdLabel = [...document.querySelectorAll('span, div, button, a')].some(node => {
+      if (!isVisibleEl(node)) return false;
+      const txt = (node.textContent || '').trim();
+      return /^реклама$/i.test(txt) || /^ad$/i.test(txt);
+    });
+
+    if (hasAdLabel) {
+      const topButtons = [...document.querySelectorAll('button, [role="button"], svg, div, span')].filter(el => {
+        if (!el || el.disabled || el.closest('#' + WIDGET_ID)) return false;
+        if (!isVisibleEl(el)) return false;
+        const r = el.getBoundingClientRect();
+        if (r.top > window.innerHeight * 0.22 || r.width > 90 || r.height > 90 || r.width < 12 || r.height < 12) {
+          return false;
+        }
+        const txt = (el.textContent || '').trim();
+        return txt === '×' || txt === '✕' || txt === '✖' || txt === '' || /close/i.test(el.className || '');
+      });
+
+      // Берём самый правый верхний кандидат
+      topButtons.sort((a, b) => {
+        const ra = a.getBoundingClientRect();
+        const rb = b.getBoundingClientRect();
+        return (rb.right - ra.right) || (ra.top - rb.top);
+      });
+      if (topButtons[0]) return topButtons[0];
+    }
+
     return null;
   }
 
   function skipAdsTick() {
     if (!isOn(K.skipAds)) return;
     const banner = document.getElementById('html-banner-view');
-    if (!banner) return;
-    const st = getComputedStyle(banner);
-    if (st.display === 'none' || st.visibility === 'hidden') return;
+    if (banner && !isVisibleEl(banner) && !isVkHost) return;
 
     const askWnd = document.getElementById('cpWnd');
-    if (askWnd && getComputedStyle(askWnd).display !== 'none') {
+    if (askWnd && isVisibleEl(askWnd)) {
       const now = Date.now();
       const btns = [...askWnd.querySelectorAll('button, [role="button"]')];
       const contBtn = btns.find(b => /продолж|resume|continue/i.test(b.textContent || '')) || btns[0];
@@ -184,7 +236,7 @@
       return;
     }
 
-    const video = banner.querySelector('video');
+    const video = findActiveVideo(banner);
     if (video) {
       video.muted = true;
       try {
@@ -199,7 +251,9 @@
       if (!videoDone) return;
     }
 
-    const timerEl = document.getElementById('cpCloseTimer') || banner.querySelector('[id*="timer" i], [class*="timer" i]');
+    const timerEl =
+      document.getElementById('cpCloseTimer') ||
+      (banner && banner.querySelector('[id*="timer" i], [class*="timer" i]'));
     if (!isTimerDone(timerEl)) return;
 
     const closeBtn = findCloseButton(banner);
@@ -262,6 +316,7 @@
   }
 
   function buildPanel() {
+    if (!isGameHost) return;
     if (document.getElementById(WIDGET_ID) || !document.body) return;
 
     const box = document.createElement('div');
@@ -329,6 +384,7 @@
 
   // ---------- Патч SlotScreen ----------
   function patch() {
+    if (!isGameHost) return true;
     let Slot;
     try {
       Slot = window.__require && window.__require('SlotScreen').default;
