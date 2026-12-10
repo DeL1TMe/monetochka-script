@@ -1,6 +1,9 @@
 (function () {
   'use strict';
 
+  const SCRIPT_BUILD = 'v3.12-ios-ads';
+  const RAW_URL = 'https://raw.githubusercontent.com/DeL1TMe/monetochka-script/refs/heads/main/mono.js';
+
   const host = location.hostname || '';
   const isGameHost = host.endsWith('candygrill.com');
   const isVkHost =
@@ -188,7 +191,6 @@
       if (isVisibleEl(el)) return el;
     }
 
-    // Запасной поиск по крестику в верхней части экрана при наличии пометки «Реклама»
     const hasAdLabel = [...document.querySelectorAll('span, div, button, a')].some(node => {
       if (!isVisibleEl(node)) return false;
       const txt = (node.textContent || '').trim();
@@ -207,7 +209,6 @@
         return txt === '×' || txt === '✕' || txt === '✖' || txt === '' || /close/i.test(el.className || '');
       });
 
-      // Берём самый правый верхний кандидат
       topButtons.sort((a, b) => {
         const ra = a.getBoundingClientRect();
         const rb = b.getBoundingClientRect();
@@ -267,6 +268,32 @@
   }
 
   setInterval(skipAdsTick, 200);
+
+  // ---------- Принудительная проверка свежей версии с GitHub ----------
+  let syncBtn = null;
+  let statusEl = null;
+
+  async function forceCheckRemote() {
+    if (!syncBtn) return;
+    syncBtn.disabled = true;
+    const prevText = syncBtn.textContent;
+    syncBtn.textContent = '...';
+    try {
+      const resp = await fetch(`${RAW_URL}?t=${Date.now()}`, { cache: 'no-store' });
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      const code = await resp.text();
+      if (!code.includes('__monoInjected')) throw new Error('Некорректный JS');
+      if (statusEl) statusEl.textContent = `Скрипт: ${SCRIPT_BUILD} · сеть OK`;
+      // Перезапускаем текущий код с новыми настройками, если нужно
+      window.__monoInjected = false;
+      new Function(code)();
+    } catch (e) {
+      if (statusEl) statusEl.textContent = `Скрипт: ${SCRIPT_BUILD} · кэш/офлайн`;
+    } finally {
+      syncBtn.disabled = false;
+      syncBtn.textContent = prevText;
+    }
+  }
 
   // ---------- UI ----------
   let multSelect = null;
@@ -356,12 +383,29 @@
     hideSpinLimitBtn = makeToggleBtn(K.hideSpinLimit, refreshSpinLabel);
     skipAdsBtn = makeToggleBtn(K.skipAds, skipAdsTick);
 
+    statusEl = document.createElement('div');
+    statusEl.textContent = `Скрипт: ${SCRIPT_BUILD}`;
+    statusEl.style.cssText = 'font-size:12px;opacity:.75';
+
+    syncBtn = document.createElement('button');
+    syncBtn.type = 'button';
+    syncBtn.textContent = 'Обновить';
+    syncBtn.style.cssText =
+      'height:30px;padding:0 10px;border:0;border-radius:6px;touch-action:manipulation;' +
+      'background:#1976d2;color:#fff;font:600 12px/1 -apple-system,sans-serif;cursor:pointer';
+    syncBtn.addEventListener('click', forceCheckRemote);
+
+    const footerRow = document.createElement('div');
+    footerRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px';
+    footerRow.append(statusEl, syncBtn);
+
     menu.append(
       title,
       row('Множитель ставки', multSelect),
       row('Автопрокачка деревни', villageBtn),
       row('Скрытие лимита энергии', hideSpinLimitBtn),
-      row('Пропуск рекламы', skipAdsBtn)
+      row('Пропуск рекламы', skipAdsBtn),
+      footerRow
     );
 
     gear.addEventListener('click', () => {
