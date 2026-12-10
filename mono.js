@@ -1,12 +1,14 @@
 // ==UserScript==
-// @name         Монеточка: твикер (mobile)
-// @namespace    monetochka-bet
-// @version      3.10
-// @description  Меню твиков для игры монеточка (мобильная версия).
-// @match        https://*.candygrill.com/unity-assets/webgl-vk-app/*
-// @match        https://m.vk.ru/games/app6923594_309531513*
-// @match        https://m.vk.ru/games/raccooin*
-// @grant        GM_addElement
+// @name         MonetochkaTweaker
+// @namespace    https://github.com/DeL1TMe/monetochka-script
+// @version      1.0
+// @description  Множитель ставки, автопрокачка деревни, скрытие лимита энергии и базовый пропуск баннеров
+// @match        *://*.candygrill.com/*
+// @match        *://*.vk.com/*
+// @match        *://*.vk.ru/*
+// @updateURL    https://raw.githubusercontent.com/DeL1TMe/monetochka-script/refs/heads/main/mono.js
+// @downloadURL  https://raw.githubusercontent.com/DeL1TMe/monetochka-script/refs/heads/main/mono.js
+// @grant        none
 // @run-at       document-start
 // ==/UserScript==
 
