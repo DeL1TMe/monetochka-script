@@ -1,14 +1,12 @@
 // ==UserScript==
-// @name         MonetochkaTweaker
+// @name         Монеточка: твикер
 // @namespace    https://github.com/DeL1TMe/monetochka-script
-// @version      1.0
-// @description  Множитель ставки, автопрокачка деревни, скрытие лимита энергии и базовый пропуск баннеров
-// @match        *://*.candygrill.com/*
-// @match        *://*.vk.com/*
-// @match        *://*.vk.ru/*
-// @updateURL    https://raw.githubusercontent.com/DeL1TMe/monetochka-script/refs/heads/main/mono.js
-// @downloadURL  https://raw.githubusercontent.com/DeL1TMe/monetochka-script/refs/heads/main/mono.js
-// @grant        none
+// @version      1.1
+// @description  Меню твиков для игры монеточка.
+// @match        https://*.candygrill.com/unity-assets/webgl-vk-app/*
+// @updateURL    https://raw.githubusercontent.com/DeL1TMe/monetochka-script/refs/heads/main/monetochka.user.js
+// @downloadURL  https://raw.githubusercontent.com/DeL1TMe/monetochka-script/refs/heads/main/monetochka.user.js
+// @grant        GM_addElement
 // @run-at       document-start
 // ==/UserScript==
 
@@ -20,6 +18,10 @@
     const WIDGET_ID = 'mono-tweaks';
     const MAX_MULT = 25;
     const TARGET_AD_RATE = 16;
+    // Палец вместо мыши: элементы крупнее (22px не попасть на телефоне).
+    const TOUCH = matchMedia('(pointer: coarse)').matches;
+    const H = TOUCH ? 36 : 22;
+    const FS = TOUCH ? 15 : 12;
     const K = {
       pref: 'mono_pref_bet',
       autoVillage: 'mono_auto_village',
@@ -206,7 +208,7 @@
 
     function row(labelText, control) {
       const label = document.createElement('label');
-      label.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:16px';
+      label.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px';
       const span = document.createElement('span');
       span.textContent = labelText;
       label.append(span, control);
@@ -217,9 +219,8 @@
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.style.cssText =
-        'height:clamp(30px,4vw,44px);min-width:clamp(64px,9vw,96px);padding:0 clamp(10px,1.5vw,16px);' +
-        'border:0;border-radius:6px;touch-action:manipulation;' +
-        'color:#fff;font:600 clamp(13px,1.7vw,18px)/1 system-ui,sans-serif;cursor:pointer';
+        `height:${H}px;min-width:${H * 2.4}px;padding:0 8px;border:0;border-radius:4px;` +
+        `color:#fff;font:600 ${FS}px/1 system-ui,sans-serif;cursor:pointer;touch-action:manipulation`;
       btn.addEventListener('click', () => {
         toggle(key);
         render();
@@ -228,15 +229,34 @@
       return btn;
     }
 
+    // В полноэкранном режиме (на телефоне main.js включает его сам) видно только
+    // содержимое fullscreen-элемента — панель должна жить внутри него.
+    function panelHost() {
+      const fs = document.fullscreenElement || document.webkitFullscreenElement;
+      if (fs && fs !== document.documentElement && fs.tagName !== 'CANVAS') return fs;
+      return document.body;
+    }
+
     function buildPanel() {
-      if (document.getElementById(WIDGET_ID) || !document.body) return;
+      const host = panelHost();
+      if (!host) return;
+      const existing = document.getElementById(WIDGET_ID);
+      if (existing) {
+        if (existing.parentNode !== host) host.appendChild(existing);
+        return;
+      }
 
       const box = document.createElement('div');
       box.id = WIDGET_ID;
       box.style.cssText =
-        'position:fixed;left:clamp(10px,2vw,24px);bottom:clamp(10px,2vw,24px);z-index:2147483647;' +
-        'display:flex;flex-direction:column-reverse;align-items:flex-start;gap:clamp(8px,1.2vw,14px);' +
-        'max-width:calc(100vw - 24px);font:clamp(14px,1.9vw,20px)/1.3 system-ui,sans-serif;color:#fff';
+        'position:fixed;z-index:2147483647;' +
+        'left:calc(4px + env(safe-area-inset-left,0px));bottom:calc(4px + env(safe-area-inset-bottom,0px));' +
+        'display:flex;flex-direction:column-reverse;align-items:flex-start;gap:4px;' +
+        `font:${FS}px/1.2 system-ui,sans-serif;color:#fff;-webkit-user-select:none;user-select:none`;
+      // Не даём касаниям по панели долетать до игры.
+      for (const ev of ['touchstart', 'touchend', 'pointerdown', 'pointerup', 'mousedown', 'mouseup']) {
+        box.addEventListener(ev, (e) => e.stopPropagation());
+      }
 
       const gear = document.createElement('button');
       gear.type = 'button';
@@ -245,24 +265,21 @@
       gear.setAttribute('aria-label', 'Открыть меню твиков');
       gear.setAttribute('aria-expanded', 'false');
       gear.style.cssText =
-        'width:clamp(38px,5.2vw,56px);height:clamp(38px,5.2vw,56px);padding:0;border:0;border-radius:50%;' +
-        'cursor:pointer;touch-action:manipulation;background:rgba(0,0,0,.72);color:#fff;' +
-        'font:clamp(18px,2.8vw,28px)/1 system-ui,sans-serif;opacity:.85';
+        `width:${H}px;height:${H}px;padding:0;border:0;border-radius:50%;cursor:pointer;` +
+        `background:rgba(0,0,0,.55);color:#fff;font:${FS + 2}px/${H}px system-ui,sans-serif;opacity:.6;touch-action:manipulation`;
 
       const menu = document.createElement('div');
       menu.style.cssText =
-        'background:rgba(0,0,0,.9);border-radius:10px;padding:clamp(12px,1.8vw,20px);' +
-        'display:none;flex-direction:column;gap:clamp(10px,1.4vw,16px);' +
-        'min-width:clamp(240px,36vw,380px);max-width:calc(100vw - 24px);box-sizing:border-box';
+        'background:rgba(0,0,0,.85);border-radius:6px;padding:8px;' +
+        `display:none;flex-direction:column;gap:${TOUCH ? 10 : 6}px;min-width:${TOUCH ? 250 : 210}px;` +
+        'max-width:calc(100vw - 16px);max-height:calc(100vh - 60px);overflow:auto';
 
       const title = document.createElement('div');
       title.textContent = 'Твики';
       title.style.cssText = 'font-weight:700';
 
       multSelect = document.createElement('select');
-      multSelect.style.cssText =
-        'height:clamp(30px,4vw,44px);min-width:clamp(64px,9vw,96px);padding:0 8px;border-radius:6px;' +
-        'font:600 clamp(13px,1.7vw,18px) system-ui,sans-serif;touch-action:manipulation';
+      multSelect.style.cssText = `height:${H}px;border-radius:4px;font:600 ${FS}px system-ui,sans-serif`;
       for (let i = 1; i <= MAX_MULT; i++) multSelect.add(new Option('x' + i, String(i)));
       multSelect.addEventListener('change', () => {
         setPref(multSelect.value);
@@ -285,11 +302,11 @@
         const open = menu.style.display === 'none';
         menu.style.display = open ? 'flex' : 'none';
         gear.setAttribute('aria-expanded', String(open));
-        gear.style.opacity = open ? '1' : '.85';
+        gear.style.opacity = open ? '1' : '.6';
       });
 
       box.append(gear, menu);
-      document.body.appendChild(box);
+      host.appendChild(box);
       render();
     }
 
@@ -300,6 +317,8 @@
     }
     // Игра может пересоздать body — тогда возвращаем панель.
     setInterval(buildPanel, 1000);
+    document.addEventListener('fullscreenchange', buildPanel);
+    document.addEventListener('webkitfullscreenchange', buildPanel);
 
     // ---------- Патч SlotScreen ----------
     function patch() {
@@ -384,8 +403,10 @@
   if (typeof GM_addElement === 'function') {
     GM_addElement('script', { textContent: code });
   } else {
+    // Менеджер без GM_addElement: обычная вставка (может упереться в CSP страницы).
     const s = document.createElement('script');
     s.textContent = code;
     (document.head || document.documentElement).appendChild(s);
+    s.remove();
   }
 })();
