@@ -1,1 +1,1 @@
-[Установка по нажатию](https://github.com/DeL1TMe/monetochka-script/raw/main/mono.js)
+[Установка по нажатию](https://raw.githubusercontent.com/DeL1TMe/monetochka-script/refs/heads/main/mono.js)
