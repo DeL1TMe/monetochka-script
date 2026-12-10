@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_BUILD = 'v3.12-ios-ads';
+  const SCRIPT_BUILD = 'v3.13-ios-banner';
   const RAW_URL = 'https://raw.githubusercontent.com/DeL1TMe/monetochka-script/refs/heads/main/mono.js';
 
   const host = location.hostname || '';
@@ -113,7 +113,7 @@
     }
   }
 
-  // ---------- Пропуск рекламы ----------
+  // ---------- Пропуск рекламы и баннеров ----------
   let lastCloseAt = 0;
   let lastContinueAt = 0;
 
@@ -176,20 +176,63 @@
     }) || videos.find(isVisibleEl) || null;
   }
 
+  function findOverlayBannerCloseButton() {
+    // Ищем крестик баннера (например, в правом верхнем углу модального окна/баннера),
+    // не затрагивая верхнюю панель самого мини-приложения (y < 95)
+    const nodes = [...document.querySelectorAll('button, [role="button"], a, div, span, svg')];
+    const candidates = [];
+
+    for (const el of nodes) {
+      if (!el || el.disabled) continue;
+      if (el.id === WIDGET_ID || el.closest('#' + WIDGET_ID)) continue;
+      if (!isVisibleEl(el)) continue;
+
+      const r = el.getBoundingClientRect();
+      if (r.top < 95 || r.top > window.innerHeight * 0.55) continue;
+      if (r.width < 14 || r.width > 72 || r.height < 14 || r.height > 72) continue;
+      if (r.left < window.innerWidth * 0.65) continue;
+
+      const txt = (el.textContent || '').trim();
+      const cls = String(el.className || '');
+      const aria = String(el.getAttribute('aria-label') || '');
+      const looksLikeClose =
+        txt === 'x' ||
+        txt === 'X' ||
+        txt === '×' ||
+        txt === '✕' ||
+        txt === '✖' ||
+        /close|dismiss|cancel/i.test(cls) ||
+        /закрыт|close/i.test(aria) ||
+        (txt === '' && el.querySelector('path, line, polyline, circle'));
+
+      if (looksLikeClose) {
+        candidates.push({ el, r });
+      }
+    }
+
+    if (!candidates.length) return null;
+
+    // Предпочитаем самый верхний и правый элемент в зоне баннера
+    candidates.sort((a, b) => (a.r.top - b.r.top) || (b.r.right - a.r.right));
+    return candidates[0].el;
+  }
+
   function findCloseButton(banner) {
     const scope = banner || document;
-    const candidates = [
+    const directCandidates = [
       document.getElementById('cpClose'),
       scope.querySelector('#cpClose'),
       scope.querySelector('[aria-label*="закрыт" i], [aria-label*="close" i], [data-testid*="close" i]'),
-      scope.querySelector('[class*="close" i], [id*="close" i]'),
     ];
 
-    for (const el of candidates) {
+    for (const el of directCandidates) {
       if (!el || el.disabled) continue;
       if (el.id === WIDGET_ID || el.closest('#' + WIDGET_ID)) continue;
       if (isVisibleEl(el)) return el;
     }
+
+    const overlayBtn = findOverlayBannerCloseButton();
+    if (overlayBtn) return overlayBtn;
 
     const hasAdLabel = [...document.querySelectorAll('span, div, button, a')].some(node => {
       if (!isVisibleEl(node)) return false;
@@ -202,7 +245,7 @@
         if (!el || el.disabled || el.closest('#' + WIDGET_ID)) return false;
         if (!isVisibleEl(el)) return false;
         const r = el.getBoundingClientRect();
-        if (r.top > window.innerHeight * 0.22 || r.width > 90 || r.height > 90 || r.width < 12 || r.height < 12) {
+        if (r.top < 95 || r.top > window.innerHeight * 0.25 || r.width > 80 || r.height > 80 || r.width < 12 || r.height < 12) {
           return false;
         }
         const txt = (el.textContent || '').trim();
@@ -223,7 +266,6 @@
   function skipAdsTick() {
     if (!isOn(K.skipAds)) return;
     const banner = document.getElementById('html-banner-view');
-    if (banner && !isVisibleEl(banner) && !isVkHost) return;
 
     const askWnd = document.getElementById('cpWnd');
     if (askWnd && isVisibleEl(askWnd)) {
@@ -261,13 +303,13 @@
     if (!closeBtn) return;
 
     const now = Date.now();
-    if (now - lastCloseAt > 800) {
+    if (now - lastCloseAt > 1200) {
       lastCloseAt = now;
       fireCloseClick(closeBtn);
     }
   }
 
-  setInterval(skipAdsTick, 200);
+  setInterval(skipAdsTick, 250);
 
   // ---------- Принудительная проверка свежей версии с GitHub ----------
   let syncBtn = null;
@@ -284,7 +326,6 @@
       const code = await resp.text();
       if (!code.includes('__monoInjected')) throw new Error('Некорректный JS');
       if (statusEl) statusEl.textContent = `Скрипт: ${SCRIPT_BUILD} · сеть OK`;
-      // Перезапускаем текущий код с новыми настройками, если нужно
       window.__monoInjected = false;
       new Function(code)();
     } catch (e) {
